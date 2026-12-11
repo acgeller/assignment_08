@@ -72,7 +72,8 @@ def make_trend(monthly: pd.DataFrame, by: str = "shop",
     """
     title = f"{value.capitalize()} per month, by {by}"
     color_map = REASON_COLORS if by == "reason" else None
-    fig = px.line(monthly, x="month", y=value, color=by, markers=True, title=title, color_discrete_map=color_map)
+    fig = px.line(monthly, x="month", y=value, color=by, markers=True, title=title,
+                  color_discrete_map=color_map)
     return fig
 
 
@@ -101,7 +102,7 @@ def make_shop_map(shops: pd.DataFrame, orders: pd.DataFrame) -> folium.Map:
         revenue = revenue_per_shop.get(shop_name, 0)
         radius = 6 + 18 * revenue / max_revenue if max_revenue > 0 else 6
 
-        if shop['is_our_shop']:
+        if shop['kind'] == 'ours':
             # Our shop: green circle marker
             folium.CircleMarker(
                 location=(lat, lon),
@@ -150,24 +151,18 @@ def make_choropleth(zips: gpd.GeoDataFrame, table: pd.DataFrame, column: str,
 
     # Create the choropleth map
     fig = px.choropleth_map(values, geojson=zips.__geo_interface__,
-                            locations="zip", featureidkey="properties.zip", color=column,
-                            color_continuous_scale="Oranges", map_style="open-street-map",
-                            center={"lat": 43.06, "lon": -76.14}, zoom=9.5, opacity=0.75, title=title)
+                            locations="zip", featureidkey="properties.zip",
+                            color=column, color_continuous_scale="Oranges",
+                            map_style="open-street-map",
+                            center={"lat": 43.06, "lon": -76.14}, zoom=9.5,
+                            opacity=0.75, title=title)
 
     # Add shops on top if provided
     if shops is not None:
-        # Calculate revenue for each shop
-        revenue_per_shop = orders.groupby('shop')['total'].sum()
-        max_revenue = revenue_per_shop.max()
-
-        for _, shop in shops.iterrows():
-            shop_name = shop['shop']
-            lat, lon = shop['lat'], shop['lon']
-            revenue = revenue_per_shop.get(shop_name, 0)
-            color = 'green' if shop['is_our_shop'] else 'red'
-
-            fig.add_scattermap(lat=[lat], lon=[lon], text=[shop_name], mode="markers",
-                               marker={"size": 11, "color": color}, name="shops")
+        colors = shops["kind"].map({"ours": "green"}).fillna("red").tolist()
+        fig.add_scattermap(lat=shops["lat"], lon=shops["lon"], text=shops["shop"],
+                           mode="markers", marker={"size": 11, "color": colors},
+                           name="shops")
 
     return fig
 

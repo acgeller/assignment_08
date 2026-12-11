@@ -22,6 +22,7 @@ from saltcity import (
     members_by_zip,
     monthly_sales,
     reason_table,
+    REASONS,
     site_scores,
 )
 
@@ -77,17 +78,16 @@ if why.open:
         choice = st.selectbox("Shop", ["All shops"] + our_shops, key="why_shop")
         shop = None if choice == "All shops" else choice
         shown = visits[visits["shop"] == shop] if shop else visits
-        st.metric("On the way to work", shown["reason"].value_counts().get("on the way to work", 0))
-        st.metric("During work", shown["reason"].value_counts().get("during work", 0))
-        st.metric("On the way home", shown["reason"].value_counts().get("on the way home", 0))
-        st.metric("Near home", shown["reason"].value_counts().get("near home", 0))
-        st.metric("Other", shown["reason"].value_counts().get("other", 0))
+        counts = shown["reason"].value_counts().reindex(REASONS, fill_value=0)
+        for column, (reason, count) in zip(st.columns(len(REASONS)), counts.items()):
+            column.metric(reason.capitalize(), int(count))
         fig = make_heatmap(reason_table(shown, shop), f"Reasons for visiting {choice}")
         st.pyplot(fig)
         close(fig)
         left, right = st.columns(2)
         with left:
-            st.plotly_chart(make_trend(monthly_sales(shown, "reason"), "reason", "orders"))
+            monthly = monthly_sales(shown, "reason")
+            st.plotly_chart(make_trend(monthly, "reason", "orders"))
         with right:
             fig = make_violin(shown, "reason")
             st.pyplot(fig)
@@ -111,25 +111,18 @@ if where.open:
 #    d. st.dataframe of the top 10 scores (hide_index=True).
 if next_shop.open:
     with next_shop:
+        demand = demand_by_zip(visits)
         left, right = st.columns(2)
         with left:
-            st_folium(make_choropleth(zips, members_by_zip(customers), shops,
-                                       color="members", title="Where members live"),
-                       height=500, use_container_width=True, returned_objects=[],
-                       key="members")
+            st.plotly_chart(make_choropleth(zips, members_by_zip(customers), "members",
+                                            "Where members live", shops))
         with right:
-            demand = demand_by_zip(visits)
-            st_folium(make_choropleth(zips, demand, shops,
-                                       color="visits", title="Where members are when they buy"),
-                       height=500, use_container_width=True, returned_objects=[],
-                       key="demand")
+            st.plotly_chart(make_choropleth(zips, demand, "visits",
+                                            "Where members are when they buy", shops))
         scores = site_scores(demand, zips, shops)
-        st_folium(make_choropleth(zips, scores, shops,
-                                   color="score", title="Where to open next"),
-                   height=500, use_container_width=True, returned_objects=[],
-                   key="scores")
+        st.plotly_chart(make_choropleth(zips, scores, "score", "Where to open next",
+                                        shops))
         winner = scores.iloc[0]
-        st.success(f"Best ZIP to open next: {winner['zip']} "
-                   f"({winner['visits']} visits, {winner['ours_km']:.1f} km to nearest Salt City shop)")
-        st.dataframe(scores.head(10), hide_index=True, use_container_width=True)
-        st.info("Where to open next: your tab goes here.")
+        st.success(f"Open next in ZIP {winner['zip']}: {int(winner['visits'])} visits, "
+                   f"{winner['ours_km']:.1f} km from the nearest Salt City shop.")
+        st.dataframe(scores.head(10), hide_index=True)

@@ -40,6 +40,10 @@ WORK_STARTS_BY = 10.0     # hour: weekday visits before this are the commute in
 WORK_ENDS_BY = 15.5       # hour: weekday visits before this are during work
 EVENING_ENDS_BY = 19.5    # hour: weekday visits before this are the commute home
 
+NEAR_HOME_KM = 2.0      # km: a visit this close to home counts as "near home"
+NEAR_WORK_KM = 1.0      # km: a visit this close to work counts as "during work"
+MAX_DETOUR_KM = 1.5
+
 
 def classify_visits(visits: pd.DataFrame) -> pd.DataFrame:
     """`visits` (from add_features) with a new `reason` column: one of the five
@@ -53,13 +57,19 @@ def classify_visits(visits: pd.DataFrame) -> pd.DataFrame:
     result = visits.copy()
     weekday = result["weekday"]
     hour = result["hour"]
+    has_work = result["has_work"] == 1
+    near_home = result["d_home"] <= NEAR_HOME_KM
+    near_work = has_work & (result["d_work"] <= NEAR_WORK_KM)
+    on_route = has_work & (result["detour"] <= MAX_DETOUR_KM)
+
     result["reason"] = np.select(
         [
-            weekday & (hour < WORK_STARTS_BY),
-            weekday & (hour < WORK_ENDS_BY),
-            weekday & (hour < EVENING_ENDS_BY),
+            weekday & on_route & (hour < WORK_STARTS_BY),
+            weekday & near_work & (hour >= WORK_STARTS_BY) & (hour < WORK_ENDS_BY),
+            weekday & on_route & (hour >= WORK_ENDS_BY) & (hour < EVENING_ENDS_BY),
+            near_home,
         ],
-        [ON_THE_WAY_TO_WORK, DURING_WORK, ON_THE_WAY_HOME],
-        default=NEAR_HOME,
+        [ON_THE_WAY_TO_WORK, DURING_WORK, ON_THE_WAY_HOME, NEAR_HOME],
+        default=OTHER,
     )
     return result

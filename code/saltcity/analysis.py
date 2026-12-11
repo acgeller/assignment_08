@@ -60,7 +60,7 @@ def reason_table(visits: pd.DataFrame, shop: str | None = None) -> pd.DataFrame:
     """
     df = visits if shop is None else visits[visits["shop"] == shop]
     df = df.assign(hour=df["hour"].astype(int))
-    table = df.pivot_table(index="reason", columns="hour", values="visit_id",
+    table = df.pivot_table(index="reason", columns="hour", values="order_id",
                            aggfunc="count", fill_value=0)
     return table.reindex(index=REASONS, columns=OPEN_HOURS, fill_value=0)
 
